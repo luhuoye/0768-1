@@ -1,0 +1,9 @@
+VSVersionInfo(
+ ffi=FixedFileInfo(filevers=(1,0,0,0),prodvers=(1,0,0,0),mask=0x3f,flags=0,OS=0x40004,fileType=0x1,subtype=0,date=(0,0)),
+ kids=[StringFileInfo([StringTable('080404B0',[
+ StringStruct('FileDescription','简简单单的小说生成器，量力而行，不要违反规定使用，后果自负'),
+ StringStruct('FileVersion','1.0.0'),StringStruct('ProductName','xiaoshengqi'),
+ StringStruct('ProductVersion','1.0.0'),StringStruct('CompanyName','泸沽实验三班'),
+ StringStruct('LegalCopyright','泸沽实验三班'),StringStruct('Comments','开发者：泸沽实验三班；语言：简体中文'),
+ StringStruct('OriginalFilename','xiaoshengqi.exe')])]),
+ VarFileInfo([VarStruct('Translation',[2052,1200])])])
