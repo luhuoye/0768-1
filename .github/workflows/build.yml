@@ -1,0 +1,55 @@
+name: Build Windows
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Build
+        run: pyinstaller --noconfirm --onedir --windowed --name xiaoshengqi --icon 0768-1.ico --add-data "0768-1.ico;." --version-file version.txt --collect-all reportlab app.py
+      - name: Download model
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/xiaoshengqi/models
+          $url="https://huggingface.co/bartowski/Qwen2.5-14B-Instruct-GGUF/resolve/main/Qwen2.5-14B-Instruct-Q5_K_M.gguf"
+          curl.exe -L --fail --retry 4 $url -o dist/xiaoshengqi/models/Qwen2.5-14B-Instruct-Q5_K_M.gguf
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((Get-Item dist/xiaoshengqi/models/*.gguf).Length -lt 10000000000) { throw "Model incomplete" }
+      - name: Download llama.cpp
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; 'User-Agent' = 'xiaoshengqi-build'; Accept = 'application/vnd.github+json' }
+          $releases = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30'
+          $asset = $null
+          foreach ($release in $releases) {
+            if ($release.draft -or $release.prerelease) { continue }
+            $candidate = $release.assets | Where-Object { $_.name -match '^llama-.*-bin-win-cpu-x64\.zip$' } | Select-Object -First 1
+            if ($candidate) { $asset = $candidate; Write-Host "Selected $($release.tag_name): $($asset.name)"; break }
+          }
+          if (-not $asset) { throw 'No Windows x64 CPU release asset found in recent stable releases' }
+          curl.exe -L --fail --retry 5 --retry-delay 3 $asset.browser_download_url -o llama.zip
+          if ($LASTEXITCODE -ne 0) { throw 'llama.cpp download failed' }
+          Expand-Archive -Path llama.zip -DestinationPath llama -Force
+          $server = Get-ChildItem llama -Recurse -Filter llama-server.exe | Select-Object -First 1
+          if (-not $server) { throw 'llama-server.exe missing from archive' }
+          New-Item -ItemType Directory -Force dist/xiaoshengqi/tools | Out-Null
+          Copy-Item (Join-Path $server.DirectoryName '*') dist/xiaoshengqi/tools -Recurse -Force
+          if (-not (Test-Path dist/xiaoshengqi/tools/llama-server.exe)) { throw 'llama-server.exe not copied' }
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xiaoshengqi-1.0.0-Setup
+          path: installer_output/*
