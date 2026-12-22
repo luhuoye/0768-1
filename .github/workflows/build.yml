@@ -23,17 +23,12 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; 'User-Agent' = 'xiaoshengqi-build'; Accept = 'application/vnd.github+json' }
-          $releases = Invoke-RestMethod -Headers $headers -Uri 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30'
-          $asset = $null
-          foreach ($release in $releases) {
-            if ($release.draft -or $release.prerelease) { continue }
-            $candidate = $release.assets | Where-Object { $_.name -match '^llama-.*-bin-win-cpu-x64\.zip$' } | Select-Object -First 1
-            if ($candidate) { $asset = $candidate; Write-Host "Selected $($release.tag_name): $($asset.name)"; break }
-          }
-          if (-not $asset) { throw 'No Windows x64 CPU release asset found in recent stable releases' }
-          curl.exe -L --fail --retry 5 --retry-delay 3 $asset.browser_download_url -o llama.zip
+          # Pin a known Windows CPU release; verify the official artifact digest.
+          $url = 'https://github.com/ggml-org/llama.cpp/releases/download/b10661/llama-b10661-bin-win-cpu-x64.zip'
+          curl.exe -L --fail --retry 5 --retry-delay 3 $url -o llama.zip
           if ($LASTEXITCODE -ne 0) { throw 'llama.cpp download failed' }
+          $hash = (Get-FileHash llama.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne '3b6f60586da145371cea04ed3a1d02dea58122b4cc33a5885e304194663d7b13') { throw 'llama.cpp SHA256 mismatch' }
           Expand-Archive -Path llama.zip -DestinationPath llama -Force
           $server = Get-ChildItem llama -Recurse -Filter llama-server.exe | Select-Object -First 1
           if (-not $server) { throw 'llama-server.exe missing from archive' }
